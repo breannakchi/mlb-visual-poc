@@ -1,31 +1,27 @@
 import { test, expect } from '../custom-test';
+import { execSync } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
 
-test.beforeEach(async ({ page }) => {
+test('checks the MLB games ribbon', async ({ page, sauceVisual }) => {
     await page.goto('/');
-    await expect(page).toHaveTitle(/Swag Labs/);
-})
+    await page.waitForLoadState('domcontentloaded');
+await page.locator('div.p-mini-scoreboard').waitFor({ timeout: 15000 });
 
-test('loads the login page', async ({ page, sauceVisual }) => {
-    await sauceVisual.visualCheck("Before Login");
-});
+    await sauceVisual.visualCheck("Games Ribbon", {
+        clipSelector: 'div.p-mini-scoreboard'
+    });
 
-test('should be able to login with standard user', async ({ page, sauceVisual }) => {
-    await page.getByTestId('username').fill(process.env.VISUAL_CHECK ? 'visual_user' : 'standard_user');
-    await page.getByTestId('password').fill('secret_sauce');
-    await page.getByTestId('login-button').click();
+    // Save component screenshot
+    const screenshot = await page.locator('div.p-mini-scoreboard').screenshot();
+    const screenshotPath = path.join('/tmp', 'games-ribbon.png');
+    fs.writeFileSync(screenshotPath, screenshot);
 
-    await page.waitForURL('**\/inventory.html', { waitUntil: 'networkidle' });
+    // Pass to Gemini CLI for AI evaluation
+    const result = execSync(
+        `gemini -p "Does this games ribbon show game scores, team abbreviations, and game times in the correct position? Reply with PASS or FAIL and a brief reason." < ${screenshotPath}`
+    ).toString();
 
-    await sauceVisual.visualCheck("Inventory Page");
-});
-
-test('should not be able to login with a locked user', async ({ page, sauceVisual }) => {
-    await page.getByTestId('username').fill('locked_out_user');
-    await page.getByTestId('password').fill('secret_sauce');
-    await page.getByTestId('login-button').click();
-
-    expect(page.url()).toMatch(/.*\/$/);
-    await expect(page.getByTestId('error')).toContainText('Sorry, this user has been locked out.');
-
-    await sauceVisual.visualCheck("Locked User Error Message");
+    console.log('AI Result:', result);
+    expect(result).toContain('PASS');
 });
